@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>垃圾分類 AR 挑戰桌遊</title>
+  <!-- A-Frame 與 MindAR (v1.2.5) 官方 CDN -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: #0f172a;
+      color: #0f172a;
+    }
+
+    #status-bar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.78);
+      color: #ffffff;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+      pointer-events: none;
+    }
+
+    #quiz-overlay {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 16px;
+      display: none;
+      justify-content: center;
+      align-items: flex-end;
+      background: linear-gradient(to top, rgba(15, 23, 42, 0.72), transparent 65%);
+      pointer-events: auto;
+    }
+
+    #quiz-overlay.visible {
+      display: flex;
+    }
+
+    .quiz-card {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      animation: slideUp 0.24s ease-out;
+    }
+
+    @keyframes slideUp {
+      from {
+        transform: translateY(28px);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    .card-badge {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .quiz-title {
+      margin: 0 0 6px;
+      font-size: 20px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .quiz-question {
+      margin: 0 0 14px;
+      font-size: 15px;
+      line-height: 1.5;
+      color: #334155;
+    }
+
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .option-btn {
+      width: 100%;
+      text-align: left;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #1e293b;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .option-btn:active {
+      transform: scale(0.985);
+    }
+
+    .option-btn.correct {
+      background: #dcfce7;
+      border-color: #16a34a;
+      color: #14532d;
+    }
+
+    .option-btn.wrong {
+      background: #fee2e2;
+      border-color: #dc2626;
+      color: #7f1d1d;
+    }
+
+    .option-btn:disabled {
+      cursor: default;
+      opacity: 0.92;
+    }
+
+    #feedback-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      line-height: 1.5;
+      display: none;
+    }
+
+    #feedback-box.correct {
+      display: block;
+      background: #dcfce7;
+      border: 1.5px solid #22c55e;
+      color: #14532d;
+    }
+
+    #feedback-box.wrong {
+      display: block;
+      background: #fee2e2;
+      border: 1.5px solid #ef4444;
+      color: #7f1d1d;
+    }
+
+    #next-btn {
+      margin-top: 14px;
+      width: 100%;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+      background: #0f766e;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      display: none;
+    }
+
+    #next-btn.visible {
+      display: block;
+    }
+
+    #error-banner {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    #error-banner.visible {
+      display: flex;
+    }
+
+    #error-banner h2 {
+      margin: 0 0 10px;
+      font-size: 20px;
+    }
+
+    #error-banner p {
+      margin: 0;
+      max-width: 360px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div id="status-bar">請將鏡頭對準 AR 挑戰卡</div>
+
+  <div id="quiz-overlay">
+    <div class="quiz-card">
+      <div class="card-badge" id="card-badge">卡片 01</div>
+      <h1 class="quiz-title" id="quiz-title">寶特瓶</h1>
+      <p class="quiz-question" id="quiz-question"></p>
+      <div class="options-list" id="options-list"></div>
+      <div id="feedback-box"></div>
+      <button id="next-btn" type="button">完成，繼續掃描下一張</button>
+    </div>
+  </div>
+
+  <div id="error-banner">
+    <h2>無法啟動 AR 相機</h2>
+    <p>
+      請確認：<br />
+      1. 手機使用 <strong>HTTPS</strong> 網址開啟並允許相機權限。<br />
+      2. 同一個資料夾中已放入 <strong>targets.mind</strong> 辨識檔。<br />
+      3. <code>assets/</code> 資料夾內已放入 6 個 <code>.glb</code> 模型檔。
+    </p>
+  </div>
+
+  <a-scene
+    id="ar-scene"
+    mindar-image="imageTargetSrc: ./targets.mind; uiScanning: yes; filterMinCF: 0.0001; filterBeta: 0.001;"
+    color-space="sRGB"
+    renderer="colorManagement: true, physicallyCorrectLights"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false"
+  >
+    <!-- 預載 6 個 3D 模型（位於 ./assets/） -->
+    <a-assets>
+      <a-asset-item id="model-bottle" src="./assets/bottle.glb"></a-asset-item>
+      <a-asset-item id="model-can" src="./assets/can.glb"></a-asset-item>
+      <a-asset-item id="model-box" src="./assets/box.glb"></a-asset-item>
+      <a-asset-item id="model-banana" src="./assets/banana_peel.glb"></a-asset-item>
+      <a-asset-item id="model-cup" src="./assets/broken_cup.glb"></a-asset-item>
+      <a-asset-item id="model-glass" src="./assets/glass_bottle.glb"></a-asset-item>
+    </a-assets>
+
+    <!-- 基本環境光與方向光，讓金屬／玻璃／霧面材質更立體 -->
+    <a-light type="ambient" color="#ffffff" intensity="1.1"></a-light>
+    <a-light type="directional" color="#fff8e7" intensity="1.4" position="1 2 2"></a-light>
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <!-- 卡片 01：寶特瓶 (targetIndex: 0) -->
+    <a-entity id="target-0" mindar-image-target="targetIndex: 0">
+      <a-gltf-model
+        src="#model-bottle"
+        position="0 -0.25 0.2"
+        scale="0.55 0.55 0.55"
+        rotation="0 0 0"
+        animation="property: rotation; to: 0 360 0; loop: true; dur: 9000; easing: linear;"
+      ></a-gltf-model>
+    </a-entity>
+
+    <!-- 卡片 02：鋁罐 (targetIndex: 1) -->
+    <a-entity id="target-1" mindar-image-target="targetIndex: 1">
+      <a-gltf-model
+        src="#model-can"
+        position="0 -0.2 0.2"
+        scale="0.6 0.6 0.6"
+        rotation="0 0 0"
+        animation="property: rotation; to: 0 360 0; loop: true; dur: 9000; easing: linear;"
+      ></a-gltf-model>
+    </a-entity>
+
+    <!-- 卡片 03：紙箱 (targetIndex: 2) -->
+    <a-entity id="target-2" mindar-image-target="targetIndex: 2">
+      <a-gltf-model
+        src="#model-box"
+        position="0 -0.15 0.22"
+        scale="0.52 0.52 0.52"
+        rotation="12 0 0"
+        animation="property: rotation; to: 12 360 0; loop: true; dur: 10000; easing: linear;"
+      ></a-gltf-model>
+    </a-entity>
+
+    <!-- 卡片 04：香蕉皮 (targetIndex: 3) -->
+    <a-entity id="target-3" mindar-image-target="targetIndex: 3">
+      <a-gltf-model
+        src="#model-banana"
+        position="0 -0.1 0.2"
+        scale="0.55 0.55 0.55"
+        rotation="0 0 0"
+        animation="property: rotation; to: 0 360 0; loop: true; dur: 9000; easing: linear;"
+      ></a-gltf-model>
+    </a-entity>
+
+    <!-- 卡片 05：破掉的陶瓷杯 (targetIndex: 4) -->
+    <a-entity id="target-4" mindar-image-target="targetIndex: 4">
+      <a-gltf-model
+        src="#model-cup"
+        position="0 -0.2 0.2"
+        scale="0.62 0.62 0.62"
+        rotation="10 0 0"
+        animation="property: rotation; to: 10 360 0; loop: true; dur: 10000; easing: linear;"
+      ></a-gltf-model>
+    </a-entity>
+
+    <!-- 卡片 06：玻璃瓶 (targetIndex: 5) -->
+    <a-entity id="target-5" mindar-image-target="targetIndex: 5">
+      <a-gltf-model
+        src="#model-glass"
+        position="0 -0.28 0.2"
+        scale="0.54 0.54 0.54"
+        rotation="0 0 0"
+        animation="property: rotation; to: 0 360 0; loop: true; dur: 9000; easing: linear;"
+      ></a-gltf-model>
+    </a-entity>
+  </a-scene>
+
+  <script>
+    // 6 張 AR 挑戰卡題庫（順序必須與編譯 targets.mind 時完全一致：0 ~ 5）
+    const QUIZ_DATA = [
+      {
+        badge: "卡片 01",
+        title: "寶特瓶",
+        question: "這是一個喝完的寶特瓶，請問應該如何分類？",
+        options: ["A. 一般垃圾", "B. 塑膠類回收", "C. 廚餘"],
+        answerIndex: 1,
+        correctMsg: "恭喜答對！（+1 分）寶特瓶屬於可回收容器，請倒空壓扁後依當地回收規定處理。",
+        wrongMsg: "答錯了！正確答案是「B. 塑膠類回收」。寶特瓶屬於可回收塑膠容器，請依當地回收規定處理。"
+      },
+      {
+        badge: "卡片 02",
+        title: "鋁罐",
+        question: "喝完的鋁製飲料罐，應該丟到哪一類？",
+        options: ["A. 金屬類回收", "B. 一般垃圾", "C. 玻璃類回收"],
+        answerIndex: 0,
+        correctMsg: "恭喜答對！（+1 分）鋁罐屬於金屬類資源回收物，沖洗後回收效果更好。",
+        wrongMsg: "答錯了！正確答案是「A. 金屬類回收」。鋁罐是可以循環再利用的金屬容器。"
+      },
+      {
+        badge: "卡片 03",
+        title: "紙箱",
+        question: "網購拆完的乾淨紙箱，應該怎麼處理？",
+        options: ["A. 廚餘分類", "B. 一般垃圾", "C. 紙類回收"],
+        answerIndex: 2,
+        correctMsg: "恭喜答對！（+1 分）撕掉膠帶並攤平後，即可歸入紙類回收。",
+        wrongMsg: "答錯了！正確答案是「C. 紙類回收」。記得先拆除膠帶並將紙箱攤平再回收。"
+      },
+      {
+        badge: "卡片 04",
+        title: "香蕉皮",
+        question: "吃完剩下的香蕉皮，應該丟到哪一類？",
+        options: ["A. 紙類回收", "B. 廚餘分類", "C. 一般垃圾"],
+        answerIndex: 1,
+        correctMsg: "恭喜答對！（+1 分）香蕉皮屬於有機果皮，請丟入廚餘分類（依當地規定細分生／熟廚餘）。",
+        wrongMsg: "答錯了！正確答案是「B. 廚餘分類」。水果皮屬於廚餘，不需當作一般垃圾丟棄。"
+      },
+      {
+        badge: "卡片 05",
+        title: "破掉的陶瓷杯",
+        question: "摔碎的陶瓷杯，應該屬於哪一類？",
+        options: ["A. 一般垃圾（依當地規定）", "B. 玻璃類回收", "C. 金屬類回收"],
+        answerIndex: 0,
+        correctMsg: "恭喜答對！（+1 分）陶瓷無法與玻璃混熔回收，請包好防割傷後依當地規定丟入一般垃圾。",
+        wrongMsg: "答錯了！正確答案是「A. 一般垃圾（依當地規定）」。陶瓷不等於玻璃，丟棄前請妥善包覆避免清潔人員受傷。"
+      },
+      {
+        badge: "卡片 06",
+        title: "玻璃瓶",
+        question: "用完的透明飲料玻璃瓶，應該丟到哪一類？",
+        options: ["A. 塑膠類回收", "B. 一般垃圾", "C. 玻璃類回收"],
+        answerIndex: 2,
+        correctMsg: "恭喜答對！（+1 分）乾淨完整的玻璃瓶屬於玻璃類回收物，請小心輕放避免破損。",
+        wrongMsg: "答錯了！正確答案是「C. 玻璃類回收」。玻璃瓶可重複循環利用，請依當地規定分類回收。"
+      }
+    ];
+
+    const statusBar = document.getElementById("status-bar");
+    const quizOverlay = document.getElementById("quiz-overlay");
+    const cardBadge = document.getElementById("card-badge");
+    const quizTitle = document.getElementById("quiz-title");
+    const quizQuestion = document.getElementById("quiz-question");
+    const optionsList = document.getElementById("options-list");
+    const feedbackBox = document.getElementById("feedback-box");
+    const nextBtn = document.getElementById("next-btn");
+    const errorBanner = document.getElementById("error-banner");
+    const sceneEl = document.getElementById("ar-scene");
+
+    let isQuizLocked = false;
+
+    function openQuiz(index) {
+      if (isQuizLocked) return;
+      const item = QUIZ_DATA[index];
+      if (!item) return;
+
+      isQuizLocked = true;
+      statusBar.textContent = `已辨識：${item.badge} ${item.title}`;
+      cardBadge.textContent = item.badge;
+      quizTitle.textContent = item.title;
+      quizQuestion.textContent = item.question;
+
+      feedbackBox.className = "";
+      feedbackBox.textContent = "";
+      nextBtn.classList.remove("visible");
+      optionsList.innerHTML = "";
+
+      item.options.forEach((label, optIndex) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "option-btn";
+        btn.textContent = label;
+        btn.addEventListener("click", () => handleAnswer(item, optIndex, btn));
+        optionsList.appendChild(btn);
+      });
+
+      quizOverlay.classList.add("visible");
+    }
+
+    function handleAnswer(item, selectedIndex, clickedBtn) {
+      const allBtns = optionsList.querySelectorAll(".option-btn");
+      allBtns.forEach((btn, idx) => {
+        btn.disabled = true;
+        if (idx === item.answerIndex) {
+          btn.classList.add("correct");
+        }
+      });
+
+      if (selectedIndex === item.answerIndex) {
+        feedbackBox.className = "correct";
+        feedbackBox.textContent = item.correctMsg;
+      } else {
+        clickedBtn.classList.add("wrong");
+        feedbackBox.className = "wrong";
+        feedbackBox.textContent = item.wrongMsg;
+      }
+
+      nextBtn.classList.add("visible");
+    }
+
+    nextBtn.addEventListener("click", () => {
+      quizOverlay.classList.remove("visible");
+      isQuizLocked = false;
+      statusBar.textContent = "請將鏡頭對準 AR 挑戰卡";
+    });
+
+    for (let i = 0; i < QUIZ_DATA.length; i++) {
+      const targetEl = document.getElementById(`target-${i}`);
+      if (!targetEl) continue;
+
+      targetEl.addEventListener("targetFound", () => openQuiz(i));
+      targetEl.addEventListener("targetLost", () => {
+        if (!isQuizLocked) {
+          statusBar.textContent = "請將鏡頭對準 AR 挑戰卡";
+        }
+      });
+    }
+
+    sceneEl.addEventListener("arReady", () => {
+      statusBar.textContent = "相機已就緒，請掃描 AR 挑戰卡";
+    });
+
+    sceneEl.addEventListener("arError", () => {
+      errorBanner.classList.add("visible");
+      statusBar.textContent = "AR 相機啟動失敗";
+    });
+  </script>
+</body>
+</html>
